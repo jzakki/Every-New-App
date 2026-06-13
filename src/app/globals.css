@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f6f3ee;
-  --foreground: #18201f;
+  --background: #f5f1e8;
+  --foreground: #17211f;
 }
 
 @theme inline {
@@ -28,12 +28,24 @@ body {
 }
 
 ::selection {
-  background: #f1c36d;
-  color: #18201f;
+  background: #f3c86a;
+  color: #17211f;
 }
 
 a,
-button {
-  outline-color: #bd4f2d;
+button,
+input,
+textarea {
+  outline-color: #1f7a5c;
   outline-offset: 3px;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
 }

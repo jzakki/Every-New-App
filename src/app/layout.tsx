@@ -13,9 +13,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Super Agent Scrum Cockpit",
+  title: "Simple To-Do List",
   description:
-    "A Scrum-aligned project knowledge agent that turns client needs into requirements, ideas, brainstorms, and execution plans.",
+    "A simple three-column activity board for organizing work into Now, Next, and Feature.",
 };
 
 export default function RootLayout({

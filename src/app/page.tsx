@@ -1,357 +1,415 @@
-type WorkflowStage = {
-  step: string;
-  title: string;
-  owner: string;
-  output: string;
-  detail: string;
+"use client";
+
+import { FormEvent, useEffect, useMemo, useState } from "react";
+
+type ColumnId = "now" | "next" | "feature";
+
+type Activity = {
+  id: string;
+  description: string;
+  column: ColumnId;
+  createdAt: number;
 };
 
-type RoleSupport = {
-  role: string;
-  question: string;
-  response: string;
-};
-
-type ScrumArtifact = {
-  name: string;
-  commitment: string;
-  use: string;
-};
-
-type HandoffItem = {
+type Column = {
+  id: ColumnId;
   label: string;
-  detail: string;
+  description: string;
+  accent: string;
 };
 
-const workflowStages: WorkflowStage[] = [
+const STORAGE_KEY = "every-new-app.simple-to-do-list.activities";
+
+const columns: Column[] = [
   {
-    step: "01",
-    title: "Client need intake",
-    owner: "Client + PM",
-    output: "Need brief",
-    detail:
-      "Captures the request, desired outcome, constraints, urgency, and open assumptions before the team turns it into work.",
+    id: "now",
+    label: "Now",
+    description: "Activities that need your attention first.",
+    accent: "#1f7a5c",
   },
   {
-    step: "02",
-    title: "Requirements shaping",
-    owner: "PM + Product Owner",
-    output: "Requirement set",
-    detail:
-      "Transforms the need into clear outcomes, acceptance examples, scope boundaries, and risks the Scrum Team can inspect.",
+    id: "next",
+    label: "Next",
+    description: "Work queued for when the current focus clears.",
+    accent: "#315f96",
   },
   {
-    step: "03",
-    title: "Idea generation",
-    owner: "Super Agent",
-    output: "Idea slate",
-    detail:
-      "Generates alternative solution paths, weighs value against carrying cost, and keeps deferred options visible.",
-  },
-  {
-    step: "04",
-    title: "Idea selection",
-    owner: "PM + stakeholders",
-    output: "Selected bet",
-    detail:
-      "Ranks ideas against the Product Goal, customer value, delivery confidence, and sprint readiness.",
-  },
-  {
-    step: "05",
-    title: "Interactive brainstorm",
-    owner: "PM + Super Agent",
-    output: "Product brief",
-    detail:
-      "Runs a guided session that pressure-tests evidence, users, counterfactuals, scope, and success criteria.",
-  },
-  {
-    step: "06",
-    title: "Execution planning",
-    owner: "PM + developers",
-    output: "Sprint-ready plan",
-    detail:
-      "Prepares implementation units, test scenarios, Definition of Done notes, and backlog-ready delivery slices.",
+    id: "feature",
+    label: "Feature",
+    description: "Ideas and activities to keep visible for later.",
+    accent: "#b4532a",
   },
 ];
 
-const roleSupport: RoleSupport[] = [
-  {
-    role: "Client",
-    question: "What problem are we solving?",
-    response: "Turns raw needs into a structured intake brief with constraints, impact, and acceptance signals.",
-  },
-  {
-    role: "PM",
-    question: "What should move next?",
-    response: "Maintains the decision trail from request to plan so prioritization stays explainable.",
-  },
-  {
-    role: "Product Owner",
-    question: "What belongs in the Product Backlog?",
-    response: "Drafts clear backlog items, value framing, ordering rationale, and readiness gaps.",
-  },
-  {
-    role: "Scrum Master",
-    question: "What blocks empiricism?",
-    response: "Surfaces missing transparency, unclear ownership, weak Definition of Done, and ceremony inputs.",
-  },
-  {
-    role: "Developers",
-    question: "How do we build this safely?",
-    response: "Converts selected scope into implementation units, test scenarios, and technical risks.",
-  },
-  {
-    role: "QA",
-    question: "How will we know it works?",
-    response: "Derives acceptance examples, edge cases, regression areas, and quality gates.",
-  },
-  {
-    role: "Stakeholders",
-    question: "What changed and why?",
-    response: "Summarizes decisions, trade-offs, Sprint Review inputs, and next adaptation options.",
-  },
-];
+function createActivity(description: string, column: ColumnId): Activity {
+  return {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    description,
+    column,
+    createdAt: Date.now(),
+  };
+}
 
-const scrumArtifacts: ScrumArtifact[] = [
-  {
-    name: "Product Backlog",
-    commitment: "Product Goal",
-    use: "Need, requirements, and selected idea become ordered backlog candidates.",
-  },
-  {
-    name: "Sprint Backlog",
-    commitment: "Sprint Goal",
-    use: "The selected slice becomes a visible plan for the Developers during the Sprint.",
-  },
-  {
-    name: "Increment",
-    commitment: "Definition of Done",
-    use: "The plan describes what must be true before the work is considered usable.",
-  },
-];
+function isColumnId(value: string): value is ColumnId {
+  return columns.some((column) => column.id === value);
+}
 
-const handoffItems: HandoffItem[] = [
-  {
-    label: "Requirements brief",
-    detail: "Problem frame, users, scope boundaries, success criteria, and unresolved assumptions.",
-  },
-  {
-    label: "Selected idea",
-    detail: "Chosen approach with rationale, trade-offs, and alternatives kept visible for later refinement.",
-  },
-  {
-    label: "Execution plan",
-    detail: "Implementation units, dependencies, risks, and test scenarios for the delivery team.",
-  },
-  {
-    label: "Backlog package",
-    detail: "Product Backlog items, Sprint Planning inputs, Sprint Goal draft, and Definition of Done notes.",
-  },
-];
+function readStoredActivities(): Activity[] {
+  if (typeof window === "undefined") {
+    return [];
+  }
 
-const operatingSignals = [
-  "Knowledge base aware",
-  "Role-specific answers",
-  "Scrum artifact traceability",
-  "PM and developer handoff",
-];
+  try {
+    const stored = window.localStorage.getItem(STORAGE_KEY);
+
+    if (!stored) {
+      return [];
+    }
+
+    const parsed = JSON.parse(stored) as Partial<Activity>[];
+
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+
+    return parsed
+      .filter(
+        (activity): activity is Activity =>
+          typeof activity.id === "string" &&
+          typeof activity.description === "string" &&
+          typeof activity.createdAt === "number" &&
+          typeof activity.column === "string" &&
+          isColumnId(activity.column) &&
+          activity.description.trim().length > 0,
+      )
+      .sort((a, b) => a.createdAt - b.createdAt);
+  } catch {
+    return [];
+  }
+}
 
 export default function Home() {
+  const [activities, setActivities] = useState<Activity[]>(() => readStoredActivities());
+  const [description, setDescription] = useState("");
+  const [selectedColumn, setSelectedColumn] = useState<ColumnId>("now");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingDescription, setEditingDescription] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(activities));
+  }, [activities]);
+
+  const totalActivities = activities.length;
+
+  const columnCounts = useMemo(
+    () =>
+      columns.reduce<Record<ColumnId, number>>(
+        (counts, column) => ({
+          ...counts,
+          [column.id]: activities.filter((activity) => activity.column === column.id).length,
+        }),
+        { now: 0, next: 0, feature: 0 },
+      ),
+    [activities],
+  );
+
+  function handleCreateActivity(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const trimmedDescription = description.trim();
+
+    if (!trimmedDescription) {
+      setError("Enter an activity before adding it.");
+      return;
+    }
+
+    setActivities((currentActivities) => [
+      ...currentActivities,
+      createActivity(trimmedDescription, selectedColumn),
+    ]);
+    setDescription("");
+    setSelectedColumn("now");
+    setError("");
+  }
+
+  function startEditing(activity: Activity) {
+    setEditingId(activity.id);
+    setEditingDescription(activity.description);
+    setError("");
+  }
+
+  function cancelEditing() {
+    setEditingId(null);
+    setEditingDescription("");
+    setError("");
+  }
+
+  function saveEdit(activityId: string) {
+    const trimmedDescription = editingDescription.trim();
+
+    if (!trimmedDescription) {
+      setError("Activity descriptions cannot be blank.");
+      return;
+    }
+
+    setActivities((currentActivities) =>
+      currentActivities.map((activity) =>
+        activity.id === activityId
+          ? { ...activity, description: trimmedDescription }
+          : activity,
+      ),
+    );
+    cancelEditing();
+  }
+
+  function deleteActivity(activityId: string) {
+    setActivities((currentActivities) =>
+      currentActivities.filter((activity) => activity.id !== activityId),
+    );
+    if (editingId === activityId) {
+      cancelEditing();
+    }
+  }
+
+  function moveActivity(activityId: string, column: ColumnId) {
+    setActivities((currentActivities) =>
+      currentActivities.map((activity) =>
+        activity.id === activityId ? { ...activity, column } : activity,
+      ),
+    );
+  }
+
   return (
-    <main className="min-h-screen bg-[#f6f3ee] text-[#18201f]">
-      <section className="border-b border-[#d8d0c3] bg-[#f6f3ee]">
+    <main className="min-h-screen bg-[#f5f1e8] text-[#17211f]">
+      <section className="border-b border-[#d8cebf] bg-[#fbf8f1]">
         <div className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-5 py-6 sm:px-8 lg:px-10">
           <nav className="flex flex-wrap items-center justify-between gap-4" aria-label="Primary">
             <div>
-              <p className="font-mono text-xs uppercase tracking-[0.28em] text-[#6c5f4d]">Every-New-App</p>
-              <h1 className="mt-2 text-3xl font-semibold tracking-normal text-[#18201f] sm:text-5xl">
-                Super Agent Scrum Cockpit
+              <p className="font-mono text-xs uppercase tracking-[0.28em] text-[#766b5d]">
+                Simple To-Do List
+              </p>
+              <h1 className="mt-2 text-3xl font-semibold tracking-normal text-[#17211f] sm:text-5xl">
+                Organize activities across Now, Next, and Feature.
               </h1>
             </div>
-            <div className="flex items-center gap-2 rounded-full border border-[#cfc5b6] bg-white/70 px-3 py-2 text-sm font-medium text-[#3c4744] shadow-sm">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#2f8f6b]" aria-hidden="true" />
-              Sprint-ready discovery
+            <div className="rounded-full border border-[#d1c5b4] bg-white px-4 py-2 text-sm font-semibold text-[#39443f] shadow-sm">
+              {totalActivities} {totalActivities === 1 ? "activity" : "activities"}
             </div>
           </nav>
 
-          <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr] lg:items-stretch">
-            <div className="flex min-h-[520px] flex-col justify-between rounded-[8px] border border-[#cbc1b2] bg-[#fdfbf6] p-5 shadow-[0_20px_70px_rgba(42,35,25,0.08)] sm:p-7">
-              <div className="flex flex-wrap gap-2">
-                {operatingSignals.map((signal) => (
-                  <span
-                    key={signal}
-                    className="rounded-full border border-[#d8d0c3] bg-[#efe8dc] px-3 py-1 text-xs font-medium text-[#4b4033]"
-                  >
-                    {signal}
-                  </span>
-                ))}
-              </div>
-
-              <div className="max-w-3xl py-12 sm:py-16">
-                <p className="mb-4 text-sm font-semibold uppercase tracking-[0.24em] text-[#bd4f2d]">
-                  From raw need to execution plan
+          <div className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr] lg:items-stretch">
+            <form
+              onSubmit={handleCreateActivity}
+              className="rounded-[8px] border border-[#cfc3b3] bg-white p-5 shadow-[0_20px_70px_rgba(46,39,29,0.08)] sm:p-7"
+            >
+              <div className="mb-8">
+                <p className="text-sm font-semibold uppercase tracking-[0.22em] text-[#b4532a]">
+                  Add activity
                 </p>
-                <h2 className="text-4xl font-semibold leading-[1.03] tracking-normal text-[#18201f] sm:text-6xl">
-                  A project knowledge agent for PMs, Scrum Teams, and stakeholders.
+                <h2 className="mt-2 text-2xl font-semibold tracking-normal text-[#17211f]">
+                  Capture the next thing before it gets fuzzy.
                 </h2>
-                <p className="mt-6 max-w-2xl text-lg leading-8 text-[#52605d]">
-                  The Super Agent keeps the request, decisions, requirements, ideas, brainstorm outcomes, and sprint-ready plan in one inspectable workflow.
+                <p className="mt-3 text-sm leading-6 text-[#5c6863]">
+                  Add a plain-text activity, choose where it belongs, then move it as your priorities change.
                 </p>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="rounded-[8px] bg-[#18201f] p-4 text-[#fdfbf6]">
-                  <p className="text-3xl font-semibold">6</p>
-                  <p className="mt-1 text-sm text-[#d7ded9]">managed workflow stages</p>
-                </div>
-                <div className="rounded-[8px] border border-[#d8d0c3] bg-white p-4">
-                  <p className="text-3xl font-semibold text-[#bd4f2d]">3</p>
-                  <p className="mt-1 text-sm text-[#52605d]">Scrum artifacts anchored</p>
-                </div>
-                <div className="rounded-[8px] border border-[#d8d0c3] bg-white p-4">
-                  <p className="text-3xl font-semibold text-[#2f6f8f]">7</p>
-                  <p className="mt-1 text-sm text-[#52605d]">roles served by context</p>
-                </div>
-              </div>
-            </div>
+              <label className="block text-sm font-semibold text-[#2d3834]" htmlFor="activity-description">
+                Activity description
+              </label>
+              <textarea
+                id="activity-description"
+                value={description}
+                onChange={(event) => {
+                  setDescription(event.target.value);
+                  if (error) setError("");
+                }}
+                className="mt-2 min-h-28 w-full resize-y rounded-[8px] border border-[#cfc3b3] bg-[#fbf8f1] px-4 py-3 text-base leading-7 outline-none transition focus:border-[#1f7a5c] focus:ring-4 focus:ring-[#1f7a5c]/10"
+                placeholder="Example: Buy groceries"
+              />
 
-            <aside className="rounded-[8px] border border-[#1f2c29] bg-[#18201f] p-5 text-[#f5f1e8] shadow-[0_20px_70px_rgba(24,32,31,0.18)] sm:p-7">
-              <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-5">
-                <div>
-                  <p className="font-mono text-xs uppercase tracking-[0.22em] text-[#a6b9b2]">Live workspace model</p>
-                  <h2 className="mt-2 text-2xl font-semibold tracking-normal">PM handoff queue</h2>
+              <fieldset className="mt-5">
+                <legend className="text-sm font-semibold text-[#2d3834]">Column</legend>
+                <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                  {columns.map((column) => (
+                    <label
+                      key={column.id}
+                      className="flex cursor-pointer items-center gap-2 rounded-[8px] border border-[#d8cebf] bg-[#fbf8f1] px-3 py-3 text-sm font-medium text-[#39443f] transition has-[:checked]:border-[#17211f] has-[:checked]:bg-[#17211f] has-[:checked]:text-white"
+                    >
+                      <input
+                        type="radio"
+                        name="column"
+                        value={column.id}
+                        checked={selectedColumn === column.id}
+                        onChange={() => setSelectedColumn(column.id)}
+                        className="h-4 w-4 accent-[#1f7a5c]"
+                      />
+                      {column.label}
+                    </label>
+                  ))}
                 </div>
-                <span className="rounded-full bg-[#d7f7c2] px-3 py-1 text-xs font-semibold text-[#19341f]">Ready</span>
-              </div>
+              </fieldset>
 
-              <div className="mt-6 space-y-4">
-                {handoffItems.map((item, index) => (
-                  <article key={item.label} className="rounded-[8px] border border-white/10 bg-white/[0.04] p-4">
-                    <div className="flex items-center gap-3">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#f1c36d] font-mono text-sm font-bold text-[#33270f]">
-                        {index + 1}
-                      </span>
-                      <h3 className="text-base font-semibold">{item.label}</h3>
-                    </div>
-                    <p className="mt-3 text-sm leading-6 text-[#c8d3cf]">{item.detail}</p>
-                  </article>
+              {error ? (
+                <p className="mt-4 rounded-[8px] border border-[#e3a389] bg-[#fff3ed] px-4 py-3 text-sm font-medium text-[#8d3518]">
+                  {error}
+                </p>
+              ) : null}
+
+              <button
+                type="submit"
+                className="mt-6 inline-flex min-h-12 w-full items-center justify-center rounded-[8px] bg-[#17211f] px-5 text-sm font-semibold text-white transition hover:bg-[#2b3834] focus:outline-none focus:ring-4 focus:ring-[#1f7a5c]/20"
+              >
+                Add activity
+              </button>
+            </form>
+
+            <aside className="rounded-[8px] border border-[#17211f] bg-[#17211f] p-5 text-[#fbf8f1] sm:p-7">
+              <p className="font-mono text-xs uppercase tracking-[0.22em] text-[#b9c8c2]">Board status</p>
+              <h2 className="mt-2 text-2xl font-semibold tracking-normal">Three columns, one tidy activity flow.</h2>
+              <div className="mt-7 grid gap-3 sm:grid-cols-3">
+                {columns.map((column) => (
+                  <div key={column.id} className="rounded-[8px] border border-white/10 bg-white/[0.04] p-4">
+                    <div
+                      className="mb-4 h-1.5 rounded-full"
+                      style={{ backgroundColor: column.accent }}
+                      aria-hidden="true"
+                    />
+                    <p className="text-3xl font-semibold">{columnCounts[column.id]}</p>
+                    <p className="mt-1 text-sm text-[#d7dfdb]">{column.label}</p>
+                  </div>
                 ))}
               </div>
+              <p className="mt-6 text-sm leading-6 text-[#c8d3ce]">
+                Activities are saved in this browser, so your board remains available after refreshes and future visits on this device.
+              </p>
             </aside>
           </div>
         </div>
       </section>
 
-      <section className="mx-auto w-full max-w-7xl px-5 py-12 sm:px-8 lg:px-10" aria-labelledby="workflow-heading">
+      <section className="mx-auto w-full max-w-7xl px-5 py-10 sm:px-8 lg:px-10" aria-labelledby="board-heading">
         <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.24em] text-[#bd4f2d]">Process manager</p>
-            <h2 id="workflow-heading" className="mt-2 text-3xl font-semibold tracking-normal sm:text-4xl">
-              Client need to sprint-ready plan
+            <p className="text-sm font-semibold uppercase tracking-[0.22em] text-[#b4532a]">Activity board</p>
+            <h2 id="board-heading" className="mt-2 text-3xl font-semibold tracking-normal">
+              Move work as your priorities change.
             </h2>
           </div>
-          <p className="max-w-xl text-sm leading-6 text-[#52605d]">
-            Each stage creates an inspectable artifact so the PM can keep context, trade-offs, and Scrum readiness visible.
+          <p className="max-w-xl text-sm leading-6 text-[#5c6863]">
+            Edit activity text in place, delete completed or irrelevant items, and send each activity to another column with one click.
           </p>
         </div>
 
-        <div className="grid gap-3 lg:grid-cols-6">
-          {workflowStages.map((stage) => (
-            <article
-              key={stage.step}
-              className="group flex min-h-[260px] flex-col justify-between rounded-[8px] border border-[#d8d0c3] bg-white p-4 transition duration-200 hover:-translate-y-1 hover:border-[#bd4f2d] hover:shadow-[0_16px_50px_rgba(61,48,35,0.12)]"
-            >
-              <div>
-                <div className="flex items-center justify-between gap-3">
-                  <span className="font-mono text-xs font-semibold text-[#bd4f2d]">{stage.step}</span>
-                  <span className="rounded-full bg-[#edf5f1] px-2 py-1 text-[11px] font-medium text-[#2c6656]">
-                    {stage.owner}
+        <div className="grid gap-4 lg:grid-cols-3">
+          {columns.map((column) => {
+            const columnActivities = activities.filter((activity) => activity.column === column.id);
+
+            return (
+              <section
+                key={column.id}
+                className="flex min-h-[420px] flex-col rounded-[8px] border border-[#d8cebf] bg-[#fbf8f1] p-4 shadow-[0_16px_45px_rgba(46,39,29,0.06)]"
+                aria-labelledby={`${column.id}-heading`}
+              >
+                <div className="flex items-start justify-between gap-4 border-b border-[#e5dccf] pb-4">
+                  <div>
+                    <div
+                      className="mb-3 h-1.5 w-16 rounded-full"
+                      style={{ backgroundColor: column.accent }}
+                      aria-hidden="true"
+                    />
+                    <h3 id={`${column.id}-heading`} className="text-xl font-semibold">
+                      {column.label}
+                    </h3>
+                    <p className="mt-1 text-sm leading-6 text-[#5c6863]">{column.description}</p>
+                  </div>
+                  <span className="rounded-full bg-white px-3 py-1 text-sm font-semibold text-[#39443f]">
+                    {columnActivities.length}
                   </span>
                 </div>
-                <h3 className="mt-5 text-lg font-semibold leading-6">{stage.title}</h3>
-                <p className="mt-3 text-sm leading-6 text-[#52605d]">{stage.detail}</p>
-              </div>
-              <div className="mt-5 border-t border-[#ece4d8] pt-4">
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8a7f70]">Output</p>
-                <p className="mt-1 text-sm font-semibold text-[#18201f]">{stage.output}</p>
-              </div>
-            </article>
-          ))}
-        </div>
-      </section>
 
-      <section className="border-y border-[#d8d0c3] bg-[#ebe3d7]" aria-labelledby="scrum-heading">
-        <div className="mx-auto grid w-full max-w-7xl gap-8 px-5 py-12 sm:px-8 lg:grid-cols-[0.9fr_1.1fr] lg:px-10">
-          <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.24em] text-[#2f6f8f]">Scrum operating model</p>
-            <h2 id="scrum-heading" className="mt-2 text-3xl font-semibold tracking-normal sm:text-4xl">
-              Artifacts stay connected to commitments.
-            </h2>
-            <p className="mt-4 text-base leading-7 text-[#52605d]">
-              The Super Agent supports Scrum without replacing the Scrum Team. It clarifies what is known, what is ready, and what needs inspection before the next Sprint.
-            </p>
-          </div>
+                <div className="mt-4 flex flex-1 flex-col gap-3">
+                  {columnActivities.length === 0 ? (
+                    <div className="flex flex-1 items-center justify-center rounded-[8px] border border-dashed border-[#cfc3b3] bg-white/60 p-6 text-center text-sm leading-6 text-[#766b5d]">
+                      No activities here yet.
+                    </div>
+                  ) : (
+                    columnActivities.map((activity) => {
+                      const otherColumns = columns.filter((candidate) => candidate.id !== activity.column);
+                      const isEditing = editingId === activity.id;
 
-          <div className="grid gap-4 sm:grid-cols-3">
-            {scrumArtifacts.map((artifact) => (
-              <article key={artifact.name} className="rounded-[8px] border border-[#c9bdac] bg-[#fdfbf6] p-5">
-                <h3 className="text-lg font-semibold">{artifact.name}</h3>
-                <p className="mt-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#bd4f2d]">
-                  {artifact.commitment}
-                </p>
-                <p className="mt-4 text-sm leading-6 text-[#52605d]">{artifact.use}</p>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="mx-auto grid w-full max-w-7xl gap-8 px-5 py-12 sm:px-8 lg:grid-cols-[1fr_1fr] lg:px-10" aria-labelledby="roles-heading">
-        <div>
-          <p className="text-sm font-semibold uppercase tracking-[0.24em] text-[#bd4f2d]">Role-aware answers</p>
-          <h2 id="roles-heading" className="mt-2 text-3xl font-semibold tracking-normal sm:text-4xl">
-            One project memory, different role lenses.
-          </h2>
-          <p className="mt-4 text-base leading-7 text-[#52605d]">
-            The same project knowledge can answer a client, PM, Product Owner, Scrum Master, developer, or QA question without losing the decision trail.
-          </p>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          {roleSupport.map((role) => (
-            <article key={role.role} className="rounded-[8px] border border-[#d8d0c3] bg-white p-4">
-              <p className="text-sm font-semibold text-[#2f6f8f]">{role.role}</p>
-              <h3 className="mt-2 text-base font-semibold leading-6">{role.question}</h3>
-              <p className="mt-3 text-sm leading-6 text-[#52605d]">{role.response}</p>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      <section className="mx-auto w-full max-w-7xl px-5 pb-14 sm:px-8 lg:px-10" aria-labelledby="handoff-heading">
-        <div className="rounded-[8px] border border-[#cbc1b2] bg-[#fdfbf6] p-5 sm:p-7">
-          <div className="grid gap-8 lg:grid-cols-[0.8fr_1.2fr] lg:items-center">
-            <div>
-              <p className="text-sm font-semibold uppercase tracking-[0.24em] text-[#2f6f8f]">Developer handoff</p>
-              <h2 id="handoff-heading" className="mt-2 text-3xl font-semibold tracking-normal sm:text-4xl">
-                The plan is built for execution, not just approval.
-              </h2>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-[8px] bg-[#18201f] p-4 text-[#fdfbf6]">
-                <p className="font-mono text-xs uppercase tracking-[0.2em] text-[#a6b9b2]">Definition of Done</p>
-                <p className="mt-3 text-sm leading-6 text-[#d7ded9]">
-                  Quality measures, acceptance examples, and verification notes are captured before work is treated as an Increment.
-                </p>
-              </div>
-              <div className="rounded-[8px] border border-[#d8d0c3] bg-white p-4">
-                <p className="font-mono text-xs uppercase tracking-[0.2em] text-[#8a7f70]">Sprint Planning input</p>
-                <p className="mt-3 text-sm leading-6 text-[#52605d]">
-                  The PM can bring ordered backlog candidates, a Sprint Goal draft, and implementation units into planning.
-                </p>
-              </div>
-            </div>
-          </div>
+                      return (
+                        <article key={activity.id} className="rounded-[8px] border border-[#d8cebf] bg-white p-4">
+                          {isEditing ? (
+                            <div>
+                              <label className="sr-only" htmlFor={`edit-${activity.id}`}>
+                                Edit activity
+                              </label>
+                              <textarea
+                                id={`edit-${activity.id}`}
+                                value={editingDescription}
+                                onChange={(event) => setEditingDescription(event.target.value)}
+                                className="min-h-24 w-full resize-y rounded-[8px] border border-[#cfc3b3] bg-[#fbf8f1] px-3 py-2 text-sm leading-6 outline-none transition focus:border-[#1f7a5c] focus:ring-4 focus:ring-[#1f7a5c]/10"
+                              />
+                              <div className="mt-3 flex flex-wrap gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => saveEdit(activity.id)}
+                                  className="min-h-10 rounded-[8px] bg-[#17211f] px-4 text-sm font-semibold text-white transition hover:bg-[#2b3834] focus:outline-none focus:ring-4 focus:ring-[#1f7a5c]/20"
+                                >
+                                  Save
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={cancelEditing}
+                                  className="min-h-10 rounded-[8px] border border-[#cfc3b3] px-4 text-sm font-semibold text-[#39443f] transition hover:bg-[#f1eadf] focus:outline-none focus:ring-4 focus:ring-[#1f7a5c]/10"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <>
+                              <p className="text-base font-semibold leading-7 text-[#17211f]">{activity.description}</p>
+                              <div className="mt-4 flex flex-wrap gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => startEditing(activity)}
+                                  className="min-h-10 rounded-[8px] border border-[#cfc3b3] px-3 text-sm font-semibold text-[#39443f] transition hover:bg-[#f1eadf] focus:outline-none focus:ring-4 focus:ring-[#1f7a5c]/10"
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => deleteActivity(activity.id)}
+                                  className="min-h-10 rounded-[8px] border border-[#e2b29c] px-3 text-sm font-semibold text-[#8d3518] transition hover:bg-[#fff3ed] focus:outline-none focus:ring-4 focus:ring-[#b4532a]/10"
+                                >
+                                  Delete
+                                </button>
+                              </div>
+                              <div className="mt-3 flex flex-wrap gap-2 border-t border-[#eee6dc] pt-3">
+                                {otherColumns.map((targetColumn) => (
+                                  <button
+                                    key={targetColumn.id}
+                                    type="button"
+                                    onClick={() => moveActivity(activity.id, targetColumn.id)}
+                                    className="min-h-9 rounded-full bg-[#edf2ef] px-3 text-xs font-semibold text-[#2f4b43] transition hover:bg-[#dfe9e4] focus:outline-none focus:ring-4 focus:ring-[#1f7a5c]/10"
+                                  >
+                                    Move to {targetColumn.label}
+                                  </button>
+                                ))}
+                              </div>
+                            </>
+                          )}
+                        </article>
+                      );
+                    })
+                  )}
+                </div>
+              </section>
+            );
+          })}
         </div>
       </section>
     </main>

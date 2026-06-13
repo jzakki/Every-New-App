@@ -11,3 +11,7 @@ This file captures project-specific vocabulary once terms become stable.
 - **Super Agent**: The product concept for a project-aware agent that answers different project roles and carries a client need through requirements, ideation, brainstorming, and execution planning.
 - **Need Brief**: The structured first artifact created from a client request, including outcome, constraints, urgency, and assumptions.
 - **Sprint-Ready Plan**: A PM and developer handoff that connects selected scope to backlog items, implementation units, test scenarios, and Definition of Done notes.
+- **Activity**: A plain-text task item that belongs to one of the board columns.
+- **Now**: The column for activities that need immediate attention.
+- **Next**: The column for activities queued after the current focus.
+- **Feature**: The column for future activities, ideas, and lower-priority work to keep visible.
