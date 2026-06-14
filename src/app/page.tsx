@@ -3,12 +3,14 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
 type ColumnId = "now" | "next" | "feature";
+type SortMode = "default" | "dueDate";
 
 type Activity = {
   id: string;
   description: string;
   column: ColumnId;
   createdAt: number;
+  dueDateTime?: string;
 };
 
 type Column = {
@@ -41,17 +43,42 @@ const columns: Column[] = [
   },
 ];
 
-function createActivity(description: string, column: ColumnId): Activity {
+function createActivity(
+  description: string,
+  column: ColumnId,
+  dueDateTime?: string,
+): Activity {
   return {
     id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
     description,
     column,
     createdAt: Date.now(),
+    ...(dueDateTime ? { dueDateTime } : {}),
   };
 }
 
 function isColumnId(value: string): value is ColumnId {
   return columns.some((column) => column.id === value);
+}
+
+function normalizeDueDateTime(value: unknown): string | undefined {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+
+  const trimmedValue = value.trim();
+
+  if (!trimmedValue) {
+    return undefined;
+  }
+
+  const parsedDate = new Date(trimmedValue);
+
+  if (Number.isNaN(parsedDate.getTime())) {
+    return undefined;
+  }
+
+  return trimmedValue;
 }
 
 function readStoredActivities(): Activity[] {
@@ -82,18 +109,72 @@ function readStoredActivities(): Activity[] {
           isColumnId(activity.column) &&
           activity.description.trim().length > 0,
       )
+      .map((activity) => ({
+        id: activity.id,
+        description: activity.description.trim(),
+        column: activity.column,
+        createdAt: activity.createdAt,
+        ...(normalizeDueDateTime(activity.dueDateTime)
+          ? { dueDateTime: normalizeDueDateTime(activity.dueDateTime) }
+          : {}),
+      }))
       .sort((a, b) => a.createdAt - b.createdAt);
   } catch {
     return [];
   }
 }
 
+function formatDueDateTime(value?: string): string | null {
+  if (!value) {
+    return null;
+  }
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return null;
+  }
+
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
+}
+
+function compareActivitiesByDueDate(a: Activity, b: Activity): number {
+  const aTime = a.dueDateTime ? new Date(a.dueDateTime).getTime() : Number.POSITIVE_INFINITY;
+  const bTime = b.dueDateTime ? new Date(b.dueDateTime).getTime() : Number.POSITIVE_INFINITY;
+
+  if (aTime !== bTime) {
+    return aTime - bTime;
+  }
+
+  if (a.createdAt !== b.createdAt) {
+    return a.createdAt - b.createdAt;
+  }
+
+  return a.description.localeCompare(b.description);
+}
+
+function sortActivities(activities: Activity[], sortMode: SortMode): Activity[] {
+  const orderedActivities = [...activities];
+
+  if (sortMode === "dueDate") {
+    return orderedActivities.sort(compareActivitiesByDueDate);
+  }
+
+  return orderedActivities.sort((a, b) => a.createdAt - b.createdAt);
+}
+
 export default function Home() {
   const [activities, setActivities] = useState<Activity[]>(() => readStoredActivities());
   const [description, setDescription] = useState("");
   const [selectedColumn, setSelectedColumn] = useState<ColumnId>("now");
+  const [dueDateTime, setDueDateTime] = useState("");
+  const [sortMode, setSortMode] = useState<SortMode>("default");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingDescription, setEditingDescription] = useState("");
+  const [editingDueDateTime, setEditingDueDateTime] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -101,6 +182,7 @@ export default function Home() {
   }, [activities]);
 
   const totalActivities = activities.length;
+  const scheduledActivities = activities.filter((activity) => activity.dueDateTime).length;
 
   const columnCounts = useMemo(
     () =>
@@ -118,47 +200,75 @@ export default function Home() {
     event.preventDefault();
 
     const trimmedDescription = description.trim();
+    const normalizedDueDateTime = normalizeDueDateTime(dueDateTime);
 
     if (!trimmedDescription) {
       setError("Enter an activity before adding it.");
       return;
     }
 
+    if (dueDateTime && !normalizedDueDateTime) {
+      setError("Choose a valid due date and time, or leave it blank.");
+      return;
+    }
+
     setActivities((currentActivities) => [
       ...currentActivities,
-      createActivity(trimmedDescription, selectedColumn),
+      createActivity(trimmedDescription, selectedColumn, normalizedDueDateTime),
     ]);
     setDescription("");
     setSelectedColumn("now");
+    setDueDateTime("");
     setError("");
   }
 
   function startEditing(activity: Activity) {
     setEditingId(activity.id);
     setEditingDescription(activity.description);
+    setEditingDueDateTime(activity.dueDateTime ?? "");
     setError("");
   }
 
   function cancelEditing() {
     setEditingId(null);
     setEditingDescription("");
+    setEditingDueDateTime("");
     setError("");
   }
 
   function saveEdit(activityId: string) {
     const trimmedDescription = editingDescription.trim();
+    const normalizedDueDateTime = normalizeDueDateTime(editingDueDateTime);
 
     if (!trimmedDescription) {
       setError("Activity descriptions cannot be blank.");
       return;
     }
 
+    if (editingDueDateTime && !normalizedDueDateTime) {
+      setError("Choose a valid due date and time, or clear the field.");
+      return;
+    }
+
     setActivities((currentActivities) =>
-      currentActivities.map((activity) =>
-        activity.id === activityId
-          ? { ...activity, description: trimmedDescription }
-          : activity,
-      ),
+      currentActivities.map((activity) => {
+        if (activity.id !== activityId) {
+          return activity;
+        }
+
+        const updatedActivity: Activity = {
+          ...activity,
+          description: trimmedDescription,
+        };
+
+        if (normalizedDueDateTime) {
+          updatedActivity.dueDateTime = normalizedDueDateTime;
+        } else {
+          delete updatedActivity.dueDateTime;
+        }
+
+        return updatedActivity;
+      }),
     );
     cancelEditing();
   }
@@ -211,7 +321,7 @@ export default function Home() {
                   Capture the next thing before it gets fuzzy.
                 </h2>
                 <p className="mt-3 text-sm leading-6 text-[#5c6863]">
-                  Add a plain-text activity, choose where it belongs, then move it as your priorities change.
+                  Add a plain-text activity, choose where it belongs, then add an optional due date and time.
                 </p>
               </div>
 
@@ -228,6 +338,25 @@ export default function Home() {
                 className="mt-2 min-h-28 w-full resize-y rounded-[8px] border border-[#cfc3b3] bg-[#fbf8f1] px-4 py-3 text-base leading-7 outline-none transition focus:border-[#1f7a5c] focus:ring-4 focus:ring-[#1f7a5c]/10"
                 placeholder="Example: Buy groceries"
               />
+
+              <div className="mt-5">
+                <label className="block text-sm font-semibold text-[#2d3834]" htmlFor="activity-due-date-time">
+                  Due date and time
+                </label>
+                <input
+                  id="activity-due-date-time"
+                  type="datetime-local"
+                  value={dueDateTime}
+                  onChange={(event) => {
+                    setDueDateTime(event.target.value);
+                    if (error) setError("");
+                  }}
+                  className="mt-2 min-h-12 w-full rounded-[8px] border border-[#cfc3b3] bg-[#fbf8f1] px-4 py-3 text-base outline-none transition focus:border-[#1f7a5c] focus:ring-4 focus:ring-[#1f7a5c]/10"
+                />
+                <p className="mt-2 text-xs leading-5 text-[#766b5d]">
+                  Optional. Leave blank for an unscheduled activity.
+                </p>
+              </div>
 
               <fieldset className="mt-5">
                 <legend className="text-sm font-semibold text-[#2d3834]">Column</legend>
@@ -281,6 +410,10 @@ export default function Home() {
                   </div>
                 ))}
               </div>
+              <div className="mt-4 rounded-[8px] border border-white/10 bg-white/[0.04] p-4">
+                <p className="text-3xl font-semibold">{scheduledActivities}</p>
+                <p className="mt-1 text-sm text-[#d7dfdb]">scheduled with a due date</p>
+              </div>
               <p className="mt-6 text-sm leading-6 text-[#c8d3ce]">
                 Activities are saved in this browser, so your board remains available after refreshes and future visits on this device.
               </p>
@@ -290,21 +423,37 @@ export default function Home() {
       </section>
 
       <section className="mx-auto w-full max-w-7xl px-5 py-10 sm:px-8 lg:px-10" aria-labelledby="board-heading">
-        <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <p className="text-sm font-semibold uppercase tracking-[0.22em] text-[#b4532a]">Activity board</p>
             <h2 id="board-heading" className="mt-2 text-3xl font-semibold tracking-normal">
               Move work as your priorities change.
             </h2>
           </div>
-          <p className="max-w-xl text-sm leading-6 text-[#5c6863]">
-            Edit activity text in place, delete completed or irrelevant items, and send each activity to another column with one click.
-          </p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <p className="max-w-xl text-sm leading-6 text-[#5c6863]">
+              Sort each column by creation order or by due date, with unscheduled activities placed last.
+            </p>
+            <label className="flex min-h-12 shrink-0 items-center gap-3 rounded-[8px] border border-[#d8cebf] bg-white px-3 text-sm font-semibold text-[#39443f]">
+              Sort
+              <select
+                value={sortMode}
+                onChange={(event) => setSortMode(event.target.value as SortMode)}
+                className="rounded-[6px] border border-[#cfc3b3] bg-[#fbf8f1] px-2 py-1 text-sm outline-none focus:border-[#1f7a5c] focus:ring-4 focus:ring-[#1f7a5c]/10"
+              >
+                <option value="default">Default</option>
+                <option value="dueDate">Due date</option>
+              </select>
+            </label>
+          </div>
         </div>
 
         <div className="grid gap-4 lg:grid-cols-3">
           {columns.map((column) => {
-            const columnActivities = activities.filter((activity) => activity.column === column.id);
+            const columnActivities = sortActivities(
+              activities.filter((activity) => activity.column === column.id),
+              sortMode,
+            );
 
             return (
               <section
@@ -338,6 +487,7 @@ export default function Home() {
                     columnActivities.map((activity) => {
                       const otherColumns = columns.filter((candidate) => candidate.id !== activity.column);
                       const isEditing = editingId === activity.id;
+                      const formattedDueDateTime = formatDueDateTime(activity.dueDateTime);
 
                       return (
                         <article key={activity.id} className="rounded-[8px] border border-[#d8cebf] bg-white p-4">
@@ -352,6 +502,19 @@ export default function Home() {
                                 onChange={(event) => setEditingDescription(event.target.value)}
                                 className="min-h-24 w-full resize-y rounded-[8px] border border-[#cfc3b3] bg-[#fbf8f1] px-3 py-2 text-sm leading-6 outline-none transition focus:border-[#1f7a5c] focus:ring-4 focus:ring-[#1f7a5c]/10"
                               />
+                              <label
+                                className="mt-3 block text-xs font-semibold uppercase tracking-[0.16em] text-[#766b5d]"
+                                htmlFor={`edit-due-${activity.id}`}
+                              >
+                                Due date and time
+                              </label>
+                              <input
+                                id={`edit-due-${activity.id}`}
+                                type="datetime-local"
+                                value={editingDueDateTime}
+                                onChange={(event) => setEditingDueDateTime(event.target.value)}
+                                className="mt-2 min-h-11 w-full rounded-[8px] border border-[#cfc3b3] bg-[#fbf8f1] px-3 py-2 text-sm outline-none transition focus:border-[#1f7a5c] focus:ring-4 focus:ring-[#1f7a5c]/10"
+                              />
                               <div className="mt-3 flex flex-wrap gap-2">
                                 <button
                                   type="button"
@@ -359,6 +522,13 @@ export default function Home() {
                                   className="min-h-10 rounded-[8px] bg-[#17211f] px-4 text-sm font-semibold text-white transition hover:bg-[#2b3834] focus:outline-none focus:ring-4 focus:ring-[#1f7a5c]/20"
                                 >
                                   Save
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingDueDateTime("")}
+                                  className="min-h-10 rounded-[8px] border border-[#cfc3b3] px-4 text-sm font-semibold text-[#39443f] transition hover:bg-[#f1eadf] focus:outline-none focus:ring-4 focus:ring-[#1f7a5c]/10"
+                                >
+                                  Clear due date
                                 </button>
                                 <button
                                   type="button"
@@ -372,6 +542,9 @@ export default function Home() {
                           ) : (
                             <>
                               <p className="text-base font-semibold leading-7 text-[#17211f]">{activity.description}</p>
+                              <p className="mt-3 inline-flex rounded-full bg-[#edf2ef] px-3 py-1 text-xs font-semibold text-[#2f4b43]">
+                                {formattedDueDateTime ? `Due ${formattedDueDateTime}` : "Unscheduled"}
+                              </p>
                               <div className="mt-4 flex flex-wrap gap-2">
                                 <button
                                   type="button"

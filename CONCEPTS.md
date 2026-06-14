@@ -15,3 +15,6 @@ This file captures project-specific vocabulary once terms become stable.
 - **Now**: The column for activities that need immediate attention.
 - **Next**: The column for activities queued after the current focus.
 - **Feature**: The column for future activities, ideas, and lower-priority work to keep visible.
+- **Due Date and Time**: An optional local date-time value attached to an activity to indicate when it should be completed.
+- **Unscheduled Activity**: An activity without a due date and time; it remains valid and sorts after scheduled activities when due-date sorting is active.
+- **Due-Date Sort**: A board display mode that orders activities inside each column by due date and time, with undated activities last.
