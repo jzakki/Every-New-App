@@ -16,7 +16,7 @@ The product source docs describe a Python/TUI implementation, but this repositor
 
 ## Problem Frame
 
-Users can currently organize activities into `Now`, `Next`, and `Feature`, but cannot prioritize within or across those columns by deadline. The feature should make upcoming deadlines visible and provide an ordering mode that places dated activities chronologically before unscheduled activities.
+Users can currently organize activities into `Now`, `Next`, and `Future`, but cannot prioritize within or across those columns by deadline. The feature should make upcoming deadlines visible and provide an ordering mode that places dated activities chronologically before unscheduled activities.
 
 ---
 

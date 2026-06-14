@@ -8,7 +8,7 @@ date: 2026-06-13
 
 ## Summary
 
-Build a web-based to-do board with three columns: Now, Next, and Feature. Users can create, edit, delete, and move activities between columns, with activities persisting across browser sessions.
+Build a web-based to-do board with three columns: Now, Next, and Future. Users can create, edit, delete, and move activities between columns, with activities persisting across browser sessions.
 
 The source specs under `D:\project-delivery-assistant\product\simple-to-do-list` describe a Flask and SQLite implementation, but this repo is a Next.js app deployed on Vercel. This plan preserves the product behavior while implementing the first increment in the existing Next.js stack.
 
@@ -31,7 +31,7 @@ The current app presents a Super Agent Scrum cockpit. The requested new app is a
 
 **Column organization**
 
-- R5. The app displays three distinct columns labeled `Now`, `Next`, and `Feature`.
+- R5. The app displays three distinct columns labeled `Now`, `Next`, and `Future`.
 - R6. Users can assign a newly created activity to one of the three columns.
 - R7. Users can move an activity from any column to either of the other columns.
 - R8. Moving an activity removes it from the prior column and displays it in the new column.
@@ -74,7 +74,7 @@ The current app presents a Super Agent Scrum cockpit. The requested new app is a
 
 - **Goal:** Allow each activity to move to the other columns while preserving the activity description and identity.
 - **Files:** `src/app/page.tsx`
-- **Test Scenarios:** Moving from Next to Now removes the item from Next and shows it in Now; moving from Feature to Next removes it from Feature and shows it in Next.
+- **Test Scenarios:** Moving from Next to Now removes the item from Next and shows it in Now; moving from Future to Next removes it from Future and shows it in Next.
 - **Verification:** Manual local page check plus `npm run build`.
 
 ### U4. Responsive visual design
@@ -98,7 +98,7 @@ The current app presents a Super Agent Scrum cockpit. The requested new app is a
 ### Included
 
 - Single-user browser-based to-do list.
-- Three columns: Now, Next, and Feature.
+- Three columns: Now, Next, and Future.
 - Create, edit, delete, and move activity behavior.
 - Persistence across browser sessions via localStorage.
 - Responsive web UI.
@@ -124,7 +124,7 @@ The current app presents a Super Agent Scrum cockpit. The requested new app is a
 - AE2. Given `Finish report` exists in `Now`, when the user edits it to `Complete final report`, then the visible item updates in `Now`.
 - AE3. Given `Call client` exists in `Next`, when the user deletes it, then it is removed from `Next`.
 - AE4. Given `Prepare presentation` exists in `Next`, when the user moves it to `Now`, then it appears in `Now` and not in `Next`.
-- AE5. Given `Research new features` exists in `Feature`, when the user moves it to `Next`, then it appears in `Next` and not in `Feature`.
+- AE5. Given `Research new features` exists in `Future`, when the user moves it to `Next`, then it appears in `Next` and not in `Future`.
 
 ---
 

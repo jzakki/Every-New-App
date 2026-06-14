@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
-type ColumnId = "now" | "next" | "feature";
+type ColumnId = "now" | "next" | "future";
 type SortMode = "default" | "dueDate";
 
 type Activity = {
@@ -36,8 +36,8 @@ const columns: Column[] = [
     accent: "#315f96",
   },
   {
-    id: "feature",
-    label: "Feature",
+    id: "future",
+    label: "Future",
     description: "Ideas and activities to keep visible for later.",
     accent: "#b4532a",
   },
@@ -59,6 +59,18 @@ function createActivity(
 
 function isColumnId(value: string): value is ColumnId {
   return columns.some((column) => column.id === value);
+}
+
+function normalizeColumnId(value: unknown): ColumnId | undefined {
+  if (value === "feature") {
+    return "future";
+  }
+
+  if (typeof value === "string" && isColumnId(value)) {
+    return value;
+  }
+
+  return undefined;
 }
 
 function normalizeDueDateTime(value: unknown): string | undefined {
@@ -100,24 +112,30 @@ function readStoredActivities(): Activity[] {
     }
 
     return parsed
-      .filter(
-        (activity): activity is Activity =>
-          typeof activity.id === "string" &&
-          typeof activity.description === "string" &&
-          typeof activity.createdAt === "number" &&
-          typeof activity.column === "string" &&
-          isColumnId(activity.column) &&
-          activity.description.trim().length > 0,
-      )
-      .map((activity) => ({
-        id: activity.id,
-        description: activity.description.trim(),
-        column: activity.column,
-        createdAt: activity.createdAt,
-        ...(normalizeDueDateTime(activity.dueDateTime)
-          ? { dueDateTime: normalizeDueDateTime(activity.dueDateTime) }
-          : {}),
-      }))
+      .map((activity) => {
+        const column = normalizeColumnId(activity.column);
+
+        if (
+          typeof activity.id !== "string" ||
+          typeof activity.description !== "string" ||
+          typeof activity.createdAt !== "number" ||
+          !column ||
+          activity.description.trim().length === 0
+        ) {
+          return null;
+        }
+
+        const dueDateTime = normalizeDueDateTime(activity.dueDateTime);
+
+        return {
+          id: activity.id,
+          description: activity.description.trim(),
+          column,
+          createdAt: activity.createdAt,
+          ...(dueDateTime ? { dueDateTime } : {}),
+        };
+      })
+      .filter((activity): activity is Activity => activity !== null)
       .sort((a, b) => a.createdAt - b.createdAt);
   } catch {
     return [];
@@ -191,7 +209,7 @@ export default function Home() {
           ...counts,
           [column.id]: activities.filter((activity) => activity.column === column.id).length,
         }),
-        { now: 0, next: 0, feature: 0 },
+        { now: 0, next: 0, future: 0 },
       ),
     [activities],
   );
@@ -300,7 +318,7 @@ export default function Home() {
                 Simple To-Do List
               </p>
               <h1 className="mt-2 text-3xl font-semibold tracking-normal text-[#17211f] sm:text-5xl">
-                Organize activities across Now, Next, and Feature.
+                Organize activities across Now, Next, and Future.
               </h1>
             </div>
             <div className="rounded-full border border-[#d1c5b4] bg-white px-4 py-2 text-sm font-semibold text-[#39443f] shadow-sm">

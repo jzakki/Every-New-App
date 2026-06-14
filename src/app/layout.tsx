@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Simple To-Do List",
   description:
-    "A simple three-column activity board for organizing work into Now, Next, and Feature.",
+    "A simple three-column activity board for organizing work into Now, Next, and Future.",
 };
 
 export default function RootLayout({
