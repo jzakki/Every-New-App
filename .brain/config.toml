@@ -1,0 +1,6 @@
+# Brain target repository config
+# Brain is installed externally; this repo owns only product knowledge.
+schema_version = 1
+mode = "external-tool"
+product_dir = "product"
+index_dir = ".brain_index"
